@@ -1,0 +1,6 @@
+{
+  "name": "KRIS CAM UNIVERSAL PL",
+  "description": "Uniwersalne centrum zarządzania kamerami przewodowymi, bezprzewodowymi, IP (RTSP/ONVIF/HTTP) oraz zdalnymi z szyfrowaniem Keystore i interfejsem Geometrii Metatrona.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

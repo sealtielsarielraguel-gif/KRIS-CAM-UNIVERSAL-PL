@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">KRIS CAM PL</string>
+    <string name="app_subtitle">CENTRUM MONITORINGU KAMER</string>
+    <string name="notification_channel_name">Alerty połączeń kamer</string>
+    <string name="notification_channel_desc">Powiadomienia o utracie i przywróceniu połączenia z kamerami</string>
+    <string name="biometric_title">Odblokuj KRIS CAM UNIVERSAL PL</string>
+    <string name="biometric_subtitle">Potwierdź tożsamość, aby uzyskać dostęp do kamer i skarbca poświadczeń</string>
+    <string name="biometric_negative">Użyj kodu PIN</string>
+</resources>

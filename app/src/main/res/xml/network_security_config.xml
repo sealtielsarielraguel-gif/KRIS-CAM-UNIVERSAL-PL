@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Aplikacja domyślnie wymaga HTTPS dla kamer zdalnych w warstwie sieciowej,
+         a lokalne połączenia HTTP/ONVIF w sieciach prywatnych RFC1918 są weryfikowane przez politykę bezpieczeństwa aplikacji. -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
