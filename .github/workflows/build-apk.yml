@@ -51,7 +51,11 @@ jobs:
       - name: Instalacja i kontrola Android API 36.1
         run: |
           set -euo pipefail
+          set +o pipefail
           yes | sdkmanager --licenses >/dev/null
+          license_status=${PIPESTATUS[1]}
+          set -o pipefail
+          test "$license_status" -eq 0
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
           test -d "$ANDROID_HOME/platforms/android-36"
           test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
