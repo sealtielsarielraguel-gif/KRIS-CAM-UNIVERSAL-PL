@@ -79,6 +79,7 @@ jobs:
 
       - name: Raport testów JUnit XML i HTML
         id: test_report
+        if: always()
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -114,12 +115,12 @@ jobs:
               shutil.copytree(html_source, report_dir / "html", dirs_exist_ok=True)
 
           summary = (
-              "# KRIS CAM — raport testów jednostkowych\\n\\n"
-              f"- Wszystkie: **{total}**\\n"
-              f"- Zaliczone: **{passed}**\\n"
-              f"- Pominięte: **{skipped}**\\n"
-              f"- Błędy: **{failures}**\\n"
-              f"- Wyjątki: **{errors}**\\n"
+              "# KRIS CAM — raport testów jednostkowych\n\n"
+              f"- Wszystkie: **{total}**\n"
+              f"- Zaliczone: **{passed}**\n"
+              f"- Pominięte: **{skipped}**\n"
+              f"- Błędy: **{failures}**\n"
+              f"- Wyjątki: **{errors}**\n"
           )
           (report_dir / "PODSUMOWANIE.md").write_text(summary, encoding="utf-8")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
@@ -138,7 +139,7 @@ jobs:
                   if file.is_file():
                       zf.write(file, file.relative_to(report_dir.parent))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write(f"report_zip={archive}\\n")
+              out.write(f"report_zip={archive}\n")
           print(f"PASS: {total} testów, {passed} zaliczonych, {skipped} pominiętych.")
           PY
 
