@@ -1,3 +1,4 @@
+# CI: akcje na Node.js 24; JDK 21 jest wymagany przez testy Robolectric dla Android API 36.
 name: KRIS CAM - testy i APK
 on:
   workflow_dispatch:
