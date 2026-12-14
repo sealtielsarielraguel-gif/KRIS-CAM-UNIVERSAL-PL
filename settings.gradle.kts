@@ -18,6 +18,10 @@ dependencyResolutionManagement {
   repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
   repositories {
     google()
+    // Mirror Maven Central to reduce transient HTTP 429 responses from repo.maven.apache.org.
+    maven {
+      url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+    }
     mavenCentral()
   }
 }
