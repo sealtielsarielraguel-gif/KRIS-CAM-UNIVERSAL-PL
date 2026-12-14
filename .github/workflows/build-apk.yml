@@ -126,13 +126,6 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
               out.write(summary)
 
-          if total == 0:
-              print("::error::Znaleziono zero testów.")
-              sys.exit(1)
-          if failures or errors:
-              print(f"::error::Testy nie przeszły: failures={failures}, errors={errors}.")
-              sys.exit(1)
-
           archive = Path("KRIS-CAM-UNIVERSAL-PL-test-report.zip")
           with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
               for file in report_dir.rglob("*"):
@@ -140,7 +133,13 @@ jobs:
                       zf.write(file, file.relative_to(report_dir.parent))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"report_zip={archive}\n")
-          print(f"PASS: {total} testów, {passed} zaliczonych, {skipped} pominiętych.")
+          print(f"Wynik: {total} testów, {passed} zaliczonych, {skipped} pominiętych, {failures} błędów, {errors} wyjątków.")
+          if total == 0:
+              print("::error::Znaleziono zero testów.")
+              sys.exit(1)
+          if failures or errors:
+              print(f"::error::Testy nie przeszły: failures={failures}, errors={errors}.")
+              sys.exit(1)
           PY
 
       - name: Budowanie APK
@@ -176,10 +175,10 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             -H "Content-Type: application/vnd.android.package-archive" \
             --data-binary "@${{ steps.verify.outputs.apk }}"
-          curl --fail-with-body --silent --show-error \\
-            -X POST "${UPLOAD_URL}?name=KRIS-CAM-UNIVERSAL-PL-test-report.zip" \\
-            -H "Authorization: Bearer $GITHUB_TOKEN" \\
-            -H "Accept: application/vnd.github+json" \\
-            -H "Content-Type: application/zip" \\
+          curl --fail-with-body --silent --show-error \
+            -X POST "${UPLOAD_URL}?name=KRIS-CAM-UNIVERSAL-PL-test-report.zip" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/zip" \
             --data-binary "@${{ steps.test_report.outputs.report_zip }}"
           echo "PASS: APK opublikowany w wydaniu $TAG."
