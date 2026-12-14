@@ -77,6 +77,71 @@ jobs:
       - name: Testy jednostkowe
         run: ./gradlew --no-daemon --stacktrace testDebugUnitTest
 
+      - name: Raport testów JUnit XML i HTML
+        id: test_report
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import glob
+          import os
+          import shutil
+          import sys
+          import zipfile
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          xml_files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml"))
+          if not xml_files:
+              print("::error::Nie znaleziono raportów JUnit XML — testy mogły się nie uruchomić.")
+              sys.exit(1)
+
+          total = failures = errors = skipped = 0
+          report_dir = Path("ci-test-report")
+          report_dir.mkdir(exist_ok=True)
+          for file_name in xml_files:
+              shutil.copy2(file_name, report_dir / Path(file_name).name)
+              root = ET.parse(file_name).getroot()
+              cases = root.findall(".//testcase")
+              for case in cases:
+                  total += 1
+                  failures += len(case.findall("failure"))
+                  errors += len(case.findall("error"))
+                  skipped += len(case.findall("skipped"))
+
+          passed = total - failures - errors - skipped
+          html_source = Path("app/build/reports/tests/testDebugUnitTest")
+          if html_source.exists():
+              shutil.copytree(html_source, report_dir / "html", dirs_exist_ok=True)
+
+          summary = (
+              "# KRIS CAM — raport testów jednostkowych\\n\\n"
+              f"- Wszystkie: **{total}**\\n"
+              f"- Zaliczone: **{passed}**\\n"
+              f"- Pominięte: **{skipped}**\\n"
+              f"- Błędy: **{failures}**\\n"
+              f"- Wyjątki: **{errors}**\\n"
+          )
+          (report_dir / "PODSUMOWANIE.md").write_text(summary, encoding="utf-8")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write(summary)
+
+          if total == 0:
+              print("::error::Znaleziono zero testów.")
+              sys.exit(1)
+          if failures or errors:
+              print(f"::error::Testy nie przeszły: failures={failures}, errors={errors}.")
+              sys.exit(1)
+
+          archive = Path("KRIS-CAM-UNIVERSAL-PL-test-report.zip")
+          with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
+              for file in report_dir.rglob("*"):
+                  if file.is_file():
+                      zf.write(file, file.relative_to(report_dir.parent))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"report_zip={archive}\\n")
+          print(f"PASS: {total} testów, {passed} zaliczonych, {skipped} pominiętych.")
+          PY
+
       - name: Budowanie APK
         run: ./gradlew --no-daemon --stacktrace assembleDebug
 
@@ -110,4 +175,10 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             -H "Content-Type: application/vnd.android.package-archive" \
             --data-binary "@${{ steps.verify.outputs.apk }}"
+          curl --fail-with-body --silent --show-error \\
+            -X POST "${UPLOAD_URL}?name=KRIS-CAM-UNIVERSAL-PL-test-report.zip" \\
+            -H "Authorization: Bearer $GITHUB_TOKEN" \\
+            -H "Accept: application/vnd.github+json" \\
+            -H "Content-Type: application/zip" \\
+            --data-binary "@${{ steps.test_report.outputs.report_zip }}"
           echo "PASS: APK opublikowany w wydaniu $TAG."
