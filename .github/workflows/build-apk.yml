@@ -339,4 +339,10 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             -H "Content-Type: application/zip" \
             --data-binary "@${{ steps.test_report.outputs.report_zip }}"
+          curl --fail-with-body --silent --show-error \\
+            -X POST "${UPLOAD_URL}?name=KRIS-CAM-UNIVERSAL-PL-apk-sha256.txt" \\
+            -H "Authorization: Bearer $GITHUB_TOKEN" \\
+            -H "Accept: application/vnd.github+json" \\
+            -H "Content-Type: text/plain" \\
+            --data-binary "@apk-sha256.txt"
           echo "PASS: APK opublikowany w wydaniu $TAG."
