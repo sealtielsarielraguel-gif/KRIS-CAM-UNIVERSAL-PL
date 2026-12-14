@@ -12,13 +12,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Pobranie kodu
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
-      - name: Java 17
-        uses: actions/setup-java@v4
+      - name: Java 21
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Wykrycie Android SDK
         shell: bash
@@ -54,7 +54,7 @@ jobs:
           test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
 
       - name: Konfiguracja Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Utworzenie tymczasowego klucza debug
         run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
