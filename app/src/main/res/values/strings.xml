@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">KRIS CAM PL</string>
+    <string name="app_name">KRIS CAM • KRZYSZTOF KAMIL BUDZISZEWSKI</string>
     <string name="app_subtitle">CENTRUM MONITORINGU KAMER</string>
     <string name="notification_channel_name">Alerty połączeń kamer</string>
     <string name="notification_channel_desc">Powiadomienia o utracie i przywróceniu połączenia z kamerami</string>
