@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/cirruslabs/android-sdk:36
+      options: --device /dev/kvm
     defaults:
       run:
         shell: bash
@@ -60,7 +61,7 @@ jobs:
           license_status=${PIPESTATUS[1]}
           set -o pipefail
           test "$license_status" -eq 0
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools" "emulator" "system-images;android-36;google_apis;x86_64"
           test -d "$ANDROID_HOME/platforms/android-36"
           test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
           echo "PASS: Android SDK 36 i Build Tools 36.0.0."
@@ -81,6 +82,34 @@ jobs:
       - name: Testy jednostkowe
         run: ./gradlew --no-daemon --stacktrace testDebugUnitTest
 
+      - name: Budowanie APK do testów na emulatorze
+        run: ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - name: Uruchomienie emulatora Android API 36
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          echo "no" | avdmanager create avd --force --name kris-ci-api36 --package "system-images;android-36;google_apis;x86_64" --device pixel_2
+          emulator -avd kris-ci-api36 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data > emulator.log 2>&1 &
+          echo $! > emulator.pid
+          adb start-server
+          adb wait-for-device
+          booted=""
+          for attempt in $(seq 1 90); do
+            booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [ "$booted" = "1" ]; then break; fi
+            sleep 5
+          done
+          test "$booted" = "1"
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb devices
+          echo "PASS: emulator Android API 36 uruchomiony."
+
+      - name: Testy instrumentacyjne Android
+        run: ./gradlew --no-daemon --stacktrace connectedDebugAndroidTest
+
       - name: Raport testów JUnit XML i HTML
         id: test_report
         if: always()
@@ -95,37 +124,54 @@ jobs:
           import xml.etree.ElementTree as ET
           from pathlib import Path
 
-          xml_files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml"))
-          if not xml_files:
-              print("::error::Nie znaleziono raportów JUnit XML — testy mogły się nie uruchomić.")
-              sys.exit(1)
-
-          total = failures = errors = skipped = 0
+          suites = {
+              "unit": sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml")),
+              "android": sorted(glob.glob("app/build/outputs/androidTest-results/connected/debug/*.xml")),
+          }
           report_dir = Path("ci-test-report")
           report_dir.mkdir(exist_ok=True)
-          for file_name in xml_files:
-              shutil.copy2(file_name, report_dir / Path(file_name).name)
-              root = ET.parse(file_name).getroot()
-              cases = root.findall(".//testcase")
-              for case in cases:
-                  total += 1
-                  failures += len(case.findall("failure"))
-                  errors += len(case.findall("error"))
-                  skipped += len(case.findall("skipped"))
+          totals = {}
+          for suite, files in suites.items():
+              if not files:
+                  print(f"::error::Brak raportów XML dla zestawu: {suite}.")
+                  continue
+              counts = dict(tests=0, failures=0, errors=0, skipped=0)
+              for file_name in files:
+                  source = Path(file_name)
+                  shutil.copy2(source, report_dir / f"{suite}-{source.name}")
+                  root = ET.parse(file_name).getroot()
+                  for case in root.findall(".//testcase"):
+                      counts["tests"] += 1
+                      counts["failures"] += len(case.findall("failure"))
+                      counts["errors"] += len(case.findall("error"))
+                      counts["skipped"] += len(case.findall("skipped"))
+              counts["passed"] = counts["tests"] - counts["failures"] - counts["errors"] - counts["skipped"]
+              totals[suite] = counts
 
-          passed = total - failures - errors - skipped
-          html_source = Path("app/build/reports/tests/testDebugUnitTest")
-          if html_source.exists():
-              shutil.copytree(html_source, report_dir / "html", dirs_exist_ok=True)
+          html_dirs = {
+              "unit-html": Path("app/build/reports/tests/testDebugUnitTest"),
+              "android-html": Path("app/build/reports/androidTests/connected/debug"),
+          }
+          for name, source in html_dirs.items():
+              if source.exists():
+                  shutil.copytree(source, report_dir / name, dirs_exist_ok=True)
 
-          summary = (
-              "# KRIS CAM — raport testów jednostkowych\n\n"
-              f"- Wszystkie: **{total}**\n"
-              f"- Zaliczone: **{passed}**\n"
-              f"- Pominięte: **{skipped}**\n"
-              f"- Błędy: **{failures}**\n"
-              f"- Wyjątki: **{errors}**\n"
-          )
+          lines = ["# KRIS CAM — raport testów", ""]
+          grand = dict(tests=0, passed=0, skipped=0, failures=0, errors=0)
+          for suite in ("unit", "android"):
+              counts = totals.get(suite)
+              lines.append(f"## {suite.upper()}")
+              if not counts:
+                  lines.append("- Brak raportu XML.")
+                  continue
+              for key in ("tests", "passed", "skipped", "failures", "errors"):
+                  lines.append(f"- {key}: **{counts[key]}**")
+                  grand[key] += counts[key]
+              lines.append("")
+          lines += ["## ŁĄCZNIE", ""]
+          for key, value in grand.items():
+              lines.append(f"- {key}: **{value}**")
+          summary = "\n".join(lines) + "\n"
           (report_dir / "PODSUMOWANIE.md").write_text(summary, encoding="utf-8")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
               out.write(summary)
@@ -137,17 +183,21 @@ jobs:
                       zf.write(file, file.relative_to(report_dir.parent))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"report_zip={archive}\n")
-          print(f"Wynik: {total} testów, {passed} zaliczonych, {skipped} pominiętych, {failures} błędów, {errors} wyjątków.")
-          if total == 0:
-              print("::error::Znaleziono zero testów.")
+
+          if set(totals) != {"unit", "android"}:
+              print("::error::Brakuje raportu testów jednostkowych lub instrumentacyjnych.")
               sys.exit(1)
-          if failures or errors:
-              print(f"::error::Testy nie przeszły: failures={failures}, errors={errors}.")
+          if grand["tests"] == 0 or grand["failures"] or grand["errors"]:
+              print("::error::Testy nie przeszły lub nie uruchomiły żadnych przypadków.")
               sys.exit(1)
+          print(f"PASS: {grand['tests']} testów, {grand['passed']} zaliczonych, {grand['skipped']} pominiętych.")
           PY
 
-      - name: Budowanie APK
-        run: ./gradlew --no-daemon --stacktrace assembleDebug
+      - name: Zatrzymanie emulatora
+        if: always()
+        run: |
+          adb emu kill || true
+          if [ -f emulator.pid ]; then kill "$(cat emulator.pid)" 2>/dev/null || true; fi
 
       - name: Weryfikacja APK i sumy SHA-256
         id: verify
