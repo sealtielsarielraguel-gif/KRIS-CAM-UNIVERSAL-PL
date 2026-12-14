@@ -86,26 +86,66 @@ jobs:
         run: ./gradlew --no-daemon --stacktrace assembleDebug
 
       - name: Uruchomienie emulatora Android API 36
+        timeout-minutes: 10
         run: |
-          set -euo pipefail
+          set -Eeuo pipefail
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+
+          diagnose_emulator() {
+            echo "::group::Diagnostyka emulatora Android"
+            echo "--- adb devices ---"
+            adb devices -l || true
+            echo "--- proces emulatora ---"
+            ps -ef | grep -E '[e]mulator|[q]emu-system' || true
+            echo "--- ostatnie 250 linii emulator.log ---"
+            tail -n 250 emulator.log 2>/dev/null || true
+            echo "::endgroup::"
+          }
+          trap 'status=$?; if [ "$status" -ne 0 ]; then echo "::error::Emulator nie uruchomił Androida w limicie czasu."; diagnose_emulator; fi' EXIT
+
+          echo "Tworzenie AVD Android API 36..."
           echo "no" | avdmanager create avd --force --name kris-ci-api36 --package "system-images;android-36;google_apis;x86_64" --device pixel_2
+
+          echo "Uruchamianie emulatora..."
           emulator -avd kris-ci-api36 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data > emulator.log 2>&1 &
-          echo $! > emulator.pid
+          emulator_pid=$!
+          echo "$emulator_pid" > emulator.pid
+
           adb start-server
-          adb wait-for-device
+          echo "Oczekiwanie na urządzenie ADB (maksymalnie 120 sekund)..."
+          if ! timeout 120s adb wait-for-device; then
+            echo "::error::Emulator nie pojawił się w ADB w ciągu 120 sekund."
+            exit 1
+          fi
+
+          echo "Urządzenie ADB wykryte. Oczekiwanie na pełny rozruch Androida (maksymalnie 360 sekund)..."
           booted=""
-          for attempt in $(seq 1 90); do
-            booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-            if [ "$booted" = "1" ]; then break; fi
+          for attempt in $(seq 1 72); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "::error::Proces emulatora zakończył działanie przed startem Androida."
+              exit 1
+            fi
+            booted="$(timeout 10s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [ "$booted" = "1" ]; then
+              break
+            fi
+            if [ $((attempt % 3)) -eq 0 ]; then
+              echo "Android nadal się uruchamia ($attempt/72; około $((attempt * 5)) s)..."
+              tail -n 35 emulator.log || true
+            fi
             sleep 5
           done
-          test "$booted" = "1"
+
+          if [ "$booted" != "1" ]; then
+            echo "::error::Android nie zgłosił sys.boot_completed=1 w ciągu 360 sekund."
+            exit 1
+          fi
+
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
-          adb devices
-          echo "PASS: emulator Android API 36 uruchomiony."
+          adb devices -l
+          echo "PASS: emulator Android API 36 uruchomiony i gotowy do testów."
 
       - name: Testy instrumentacyjne Android
         run: ./gradlew --no-daemon --stacktrace connectedDebugAndroidTest
