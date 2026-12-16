@@ -288,6 +288,7 @@ jobs:
           echo "apk=$APK" >> "$GITHUB_OUTPUT"
 
       - name: Publikacja APK jako wydanie GitHub bez upload-artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           set -euo pipefail
           TAG="ci-apk-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
