@@ -111,7 +111,7 @@ jobs:
           rm -f my-upload-key.p12
 
       - name: Produkcyjny Release podpisany stałym kluczem KRIS CAM
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request'
         env:
           KRIS_CAM_KEYSTORE_BASE64: ${{ secrets.KRIS_CAM_KEYSTORE_BASE64 }}
           KRIS_CAM_STORE_PASSWORD: ${{ secrets.KRIS_CAM_STORE_PASSWORD }}
