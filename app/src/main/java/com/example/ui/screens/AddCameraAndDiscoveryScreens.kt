@@ -547,19 +547,7 @@ fun DeviceDiscoveryScreen(
   var bleMessage by remember { mutableStateOf("Skanowanie Bluetooth nie zostało jeszcze uruchomione.") }
   var bleCallback by remember { mutableStateOf<ScanCallback?>(null) }
 
-  fun startBleScan() {
-    val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-    } else {
-      arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-    }
-    val missing = permissions.filter {
-      ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
-    }
-    if (missing.isNotEmpty()) {
-      blePermissionLauncher.launch(missing.toTypedArray())
-      return
-    }
+  fun beginBleScan() {
     BluetoothCameraScanner.stop(context, bleCallback)
     nearbyBleDevices.clear()
     bleCallback = BluetoothCameraScanner.start(
@@ -577,8 +565,21 @@ fun DeviceDiscoveryScreen(
   val blePermissionLauncher = rememberLauncherForActivityResult(
     ActivityResultContracts.RequestMultiplePermissions()
   ) { grants ->
-    if (grants.values.all { it }) startBleScan()
+    if (grants.values.all { it }) beginBleScan()
     else bleMessage = "Brak wymaganych uprawnień Bluetooth/lokalizacji. Włącz je w ustawieniach KRIS CAM."
+  }
+
+  fun startBleScan() {
+    val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+    } else {
+      arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+    val missing = permissions.filter {
+      ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+    }
+    if (missing.isNotEmpty()) blePermissionLauncher.launch(missing.toTypedArray())
+    else beginBleScan()
   }
 
   DisposableEffect(Unit) {
