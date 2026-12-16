@@ -8,6 +8,7 @@ import com.example.data.model.CameraProtocol
 import com.example.data.model.DiscoveredDevice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.example.security.SecurityValidator
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -250,6 +251,7 @@ object OnvifProtocolClient {
   }.getOrNull()
 
   private fun postSoap(client: OkHttpClient, url: String, xml: String): String {
+    SecurityValidator.validateCleartextEndpoint(url)?.let { throw SecurityException(it) }
     val request = Request.Builder()
       .url(url)
       .post(xml.toRequestBody("application/soap+xml; charset=utf-8".toMediaType()))
