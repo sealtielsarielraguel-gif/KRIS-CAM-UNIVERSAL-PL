@@ -109,6 +109,33 @@ jobs:
           echo "PASS: R8 Release zbudowany, podpisany kluczem jednorazowym i zweryfikowany."
           rm -f my-upload-key.jks
 
+      - name: Produkcyjny Release podpisany stałym kluczem KRIS CAM
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          KRIS_CAM_KEYSTORE_BASE64: ${{ secrets.KRIS_CAM_KEYSTORE_BASE64 }}
+          KRIS_CAM_STORE_PASSWORD: ${{ secrets.KRIS_CAM_STORE_PASSWORD }}
+          KRIS_CAM_KEY_PASSWORD: ${{ secrets.KRIS_CAM_KEY_PASSWORD }}
+        run: |
+          set -Eeuo pipefail
+          test -n "$KRIS_CAM_KEYSTORE_BASE64"
+          test -n "$KRIS_CAM_STORE_PASSWORD"
+          test -n "$KRIS_CAM_KEY_PASSWORD"
+          KEYSTORE_PATH="$RUNNER_TEMP/kris-cam-release.p12"
+          printf '%s' "$KRIS_CAM_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          openssl pkcs12 -info -noout -in "$KEYSTORE_PATH" -passin env:KRIS_CAM_STORE_PASSWORD
+          KEYSTORE_PATH="$KEYSTORE_PATH" \
+          STORE_PASSWORD="$KRIS_CAM_STORE_PASSWORD" \
+          KEY_PASSWORD="$KRIS_CAM_KEY_PASSWORD" \
+            ./gradlew --no-daemon --stacktrace assembleRelease
+          RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$RELEASE_APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$RELEASE_APK"
+          sha256sum "$RELEASE_APK" | tee release-apk-sha256.txt
+          cp "$RELEASE_APK" "$RUNNER_TEMP/KRIS-CAM-UNIVERSAL-PL-release.apk"
+          rm -f "$KEYSTORE_PATH"
+          echo "PASS: produkcyjny APK podpisany stałym kluczem KRIS CAM."
+
       - name: Uruchomienie emulatora Android API 36
         timeout-minutes: 10
         run: |
@@ -314,4 +341,16 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             -H "Content-Type: application/zip" \
             --data-binary "@${{ steps.test_report.outputs.report_zip }}"
+          curl --fail-with-body --silent --show-error \
+            -X POST "${UPLOAD_URL}?name=KRIS-CAM-UNIVERSAL-PL-release.apk" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/vnd.android.package-archive" \
+            --data-binary "@$RUNNER_TEMP/KRIS-CAM-UNIVERSAL-PL-release.apk"
+          curl --fail-with-body --silent --show-error \
+            -X POST "${UPLOAD_URL}?name=KRIS-CAM-UNIVERSAL-PL-release-sha256.txt" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: text/plain" \
+            --data-binary "@release-apk-sha256.txt"
           echo "PASS: APK opublikowany w wydaniu $TAG."
