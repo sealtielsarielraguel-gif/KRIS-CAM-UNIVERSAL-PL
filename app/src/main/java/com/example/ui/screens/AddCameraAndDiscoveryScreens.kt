@@ -582,7 +582,7 @@ fun DeviceDiscoveryScreen(
     else beginBleScan()
   }
 
-  DisposableEffect(Unit) {
+  DisposableEffect(context, bleCallback) {
     onDispose { BluetoothCameraScanner.stop(context, bleCallback) }
   }
 
