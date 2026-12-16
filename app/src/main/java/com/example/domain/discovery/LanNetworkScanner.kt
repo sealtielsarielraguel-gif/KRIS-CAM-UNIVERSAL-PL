@@ -118,9 +118,13 @@ object LanNetworkScanner {
             } else {
               CameraCategory.IP_LOCAL
             }
-            // Nie zgadujemy ścieżki strumienia RTSP. Sam otwarty port nie potwierdza
-            // endpointu ani autoryzacji; URI musi pochodzić z ONVIF lub konfiguracji użytkownika.
-            val rtspHint = ""
+            // Oficjalny profil lokalny z projektu społecznościowego dla produktu 3222494:
+            // RTSP :8554/main_ch i ONVIF :8899. Używamy go tylko po wykryciu obu portów.
+            // Dla pozostałych urządzeń nie zgadujemy ścieżki RTSP.
+            val isLsc3222494Profile = 8554 in openPorts && 8899 in openPorts
+            val rtspHint = if (isLsc3222494Profile) {
+              "rtsp://$ip:8554/main_ch"
+            } else ""
 
             DiscoveredDevice(
               id = "lan_${ip}_$primaryPort",
@@ -134,9 +138,12 @@ object LanNetworkScanner {
               manufacturer = if (8554 in openPorts && 8899 in openPorts) {
                 "LSC Smart Connect — identyfikacja niepotwierdzona"
               } else if (8000 in openPorts) "Prawdopodobnie Hikvision / NVR" else "Host lokalny LAN",
-              model = if (8554 in openPorts && 8899 in openPorts) {
-                "Profil portów zgodny z LSC SI M25601 / 3222494; wymaga potwierdzenia"
+              model = if (isLsc3222494Profile) {
+                "LSC SI M25601 / 3222494 (profil portów zgodny; potwierdź urządzenie)"
               } else "Wykryte porty: ${openPorts.joinToString(", ")}",
+              xAddrs = if (isLsc3222494Profile) {
+                "http://$ip:8899/onvif/device_service"
+              } else "",
               streamUri = rtspHint,
               openPorts = openPorts,
               latencyMs = if (bestLatency == Long.MAX_VALUE) 0L else bestLatency,
