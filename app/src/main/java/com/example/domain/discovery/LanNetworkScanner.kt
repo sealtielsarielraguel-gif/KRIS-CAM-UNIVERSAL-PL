@@ -84,7 +84,7 @@ object LanNetworkScanner {
             var bestLatency = Long.MAX_VALUE
 
             // Szybkie sprawdzenie kluczowych portów kamerowych (RTSP 554, 8554, HTTP 80, 8080, HTTPS 443)
-            for (port in listOf(554, 8554, 80, 8080, 443, 8000)) {
+            for (port in CAMERA_PORTS) {
               val latency = probeTcpPort(ip, port, timeoutMs = 210)
               if (latency != null) {
                 openPorts.add(port)
@@ -101,12 +101,15 @@ object LanNetworkScanner {
             val primaryPort = when {
               554 in openPorts -> 554
               8554 in openPorts -> 8554
+              8899 in openPorts -> 8899
               443 in openPorts -> 443
+              8443 in openPorts -> 8443
               8080 in openPorts -> 8080
               else -> openPorts.first()
             }
             val protocol = when (primaryPort) {
               554, 8554 -> CameraProtocol.RTSP
+              8899 -> CameraProtocol.ONVIF
               443, 8443 -> CameraProtocol.HTTPS_STREAM
               else -> CameraProtocol.HTTP_MJPEG
             }
@@ -115,19 +118,25 @@ object LanNetworkScanner {
             } else {
               CameraCategory.IP_LOCAL
             }
-            val rtspHint = if (554 in openPorts || 8554 in openPorts) {
-              "rtsp://$ip:$primaryPort/stream1"
-            } else ""
+            // Nie zgadujemy ścieżki strumienia RTSP. Sam otwarty port nie potwierdza
+            // endpointu ani autoryzacji; URI musi pochodzić z ONVIF lub konfiguracji użytkownika.
+            val rtspHint = ""
 
             DiscoveredDevice(
               id = "lan_${ip}_$primaryPort",
-              name = "Urządzenie sieciowe $ip",
+              name = if (8554 in openPorts && 8899 in openPorts) {
+                "Możliwa LSC SI M25601 ($ip)"
+              } else "Urządzenie sieciowe $ip",
               host = ip,
               port = primaryPort,
               category = category,
               protocol = protocol,
-              manufacturer = if (8000 in openPorts) "Prawdopodobnie Hikvision / NVR" else "Host lokalny LAN",
-              model = "Wykryte porty: ${openPorts.joinToString(", ")}",
+              manufacturer = if (8554 in openPorts && 8899 in openPorts) {
+                "LSC Smart Connect — identyfikacja niepotwierdzona"
+              } else if (8000 in openPorts) "Prawdopodobnie Hikvision / NVR" else "Host lokalny LAN",
+              model = if (8554 in openPorts && 8899 in openPorts) {
+                "Profil portów zgodny z LSC SI M25601 / 3222494; wymaga potwierdzenia"
+              } else "Wykryte porty: ${openPorts.joinToString(", ")}",
               streamUri = rtspHint,
               openPorts = openPorts,
               latencyMs = if (bestLatency == Long.MAX_VALUE) 0L else bestLatency,
