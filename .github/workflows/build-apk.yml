@@ -87,6 +87,28 @@ jobs:
       - name: Budowanie APK do testów na emulatorze
         run: ./gradlew --no-daemon --stacktrace assembleDebug
 
+      - name: Walidacja R8 — kompilacja Release (klucz wyłącznie testowy)
+        run: |
+          set -euo pipefail
+          CI_SIGNING_PASSWORD="$(openssl rand -hex 24)"
+          keytool -genkeypair -v \
+            -keystore my-upload-key.jks \
+            -storepass "$CI_SIGNING_PASSWORD" \
+            -alias upload \
+            -keypass "$CI_SIGNING_PASSWORD" \
+            -keyalg RSA -keysize 3072 -validity 10000 \
+            -dname "CN=KRIS CAM CI Validation,O=Temporary Test Key,C=DE"
+          KEYSTORE_PATH="$GITHUB_WORKSPACE/my-upload-key.jks" \
+          STORE_PASSWORD="$CI_SIGNING_PASSWORD" \
+          KEY_PASSWORD="$CI_SIGNING_PASSWORD" \
+            ./gradlew --no-daemon --stacktrace assembleRelease
+          RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$RELEASE_APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$RELEASE_APK"
+          test -s app/build/outputs/mapping/release/mapping.txt
+          echo "PASS: R8 Release zbudowany, podpisany kluczem jednorazowym i zweryfikowany."
+          rm -f my-upload-key.jks
+
       - name: Uruchomienie emulatora Android API 36
         timeout-minutes: 10
         run: |
