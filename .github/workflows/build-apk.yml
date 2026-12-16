@@ -92,13 +92,14 @@ jobs:
           set -euo pipefail
           CI_SIGNING_PASSWORD="$(openssl rand -hex 24)"
           keytool -genkeypair -v \
-            -keystore my-upload-key.jks \
+            -keystore my-upload-key.p12 \
+            -storetype PKCS12 \
             -storepass "$CI_SIGNING_PASSWORD" \
             -alias upload \
             -keypass "$CI_SIGNING_PASSWORD" \
             -keyalg RSA -keysize 3072 -validity 10000 \
             -dname "CN=KRIS CAM CI Validation,O=Temporary Test Key,C=DE"
-          KEYSTORE_PATH="$GITHUB_WORKSPACE/my-upload-key.jks" \
+          KEYSTORE_PATH="$GITHUB_WORKSPACE/my-upload-key.p12" \
           STORE_PASSWORD="$CI_SIGNING_PASSWORD" \
           KEY_PASSWORD="$CI_SIGNING_PASSWORD" \
             ./gradlew --no-daemon --stacktrace assembleRelease
@@ -107,7 +108,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$RELEASE_APK"
           test -s app/build/outputs/mapping/release/mapping.txt
           echo "PASS: R8 Release zbudowany, podpisany kluczem jednorazowym i zweryfikowany."
-          rm -f my-upload-key.jks
+          rm -f my-upload-key.p12
 
       - name: Produkcyjny Release podpisany stałym kluczem KRIS CAM
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
