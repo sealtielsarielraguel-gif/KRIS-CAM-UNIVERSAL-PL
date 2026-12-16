@@ -8,6 +8,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import com.example.security.SecurityValidator
 import okhttp3.Credentials
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -31,6 +32,10 @@ object MjpegStreamReader {
     onError: suspend (String) -> Unit
   ) = withContext(Dispatchers.IO) {
     try {
+      SecurityValidator.validateCleartextEndpoint(url)?.let {
+        onError(it)
+        return@withContext
+      }
       val reqBuilder = Request.Builder().url(url)
       if (username.isNotBlank()) {
         reqBuilder.header("Authorization", Credentials.basic(username, password))
