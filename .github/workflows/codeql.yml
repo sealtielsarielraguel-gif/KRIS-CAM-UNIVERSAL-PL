@@ -15,9 +15,9 @@ permissions:
 
 jobs:
   analyze:
-    name: CodeQL - Java and Kotlin
+    name: CodeQL - Java and Kotlin (production + tests)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,12 +30,14 @@ jobs:
 
       - name: Prepare temporary debug signing key
         run: |
+          set -euo pipefail
           keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Build Android debug variant for CodeQL
+      - name: Build production, unit-test and instrumented-test Kotlin sources
         run: |
+          set -euo pipefail
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace assembleDebug
+          ./gradlew --no-daemon --stacktrace assembleDebug testDebugUnitTest assembleDebugAndroidTest
 
       - name: Analyze
         uses: github/codeql-action/analyze@v4
