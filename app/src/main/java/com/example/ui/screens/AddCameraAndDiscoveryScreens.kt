@@ -1,5 +1,16 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.bluetooth.le.ScanCallback
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.core.content.ContextCompat
+import com.example.domain.discovery.BluetoothCameraScanner
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -531,6 +542,48 @@ fun DeviceDiscoveryScreen(
   var onvifPass by remember { mutableStateOf("") }
   var onvifStatusMsg by remember { mutableStateOf<String?>(null) }
   var probingOnvif by remember { mutableStateOf(false) }
+  val context = LocalContext.current
+  val nearbyBleDevices = remember { mutableStateListOf<BluetoothCameraScanner.NearbyDevice>() }
+  var bleMessage by remember { mutableStateOf("Skanowanie Bluetooth nie zostało jeszcze uruchomione.") }
+  var bleCallback by remember { mutableStateOf<ScanCallback?>(null) }
+
+  fun startBleScan() {
+    val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+    } else {
+      arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+    val missing = permissions.filter {
+      ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+    }
+    if (missing.isNotEmpty()) {
+      blePermissionLauncher.launch(missing.toTypedArray())
+      return
+    }
+    BluetoothCameraScanner.stop(context, bleCallback)
+    nearbyBleDevices.clear()
+    bleCallback = BluetoothCameraScanner.start(
+      context = context,
+      onDevice = { device ->
+        val index = nearbyBleDevices.indexOfFirst { it.address == device.address }
+        if (index >= 0) nearbyBleDevices[index] = device else nearbyBleDevices.add(device)
+        bleMessage = "Wykryto pobliskie urządzenia BLE: ${nearbyBleDevices.size}"
+      },
+      onFailure = { message -> bleMessage = message }
+    )
+    if (bleCallback != null) bleMessage = "Skanowanie Bluetooth LE aktywne. Szukam urządzeń w pobliżu telefonu."
+  }
+
+  val blePermissionLauncher = rememberLauncherForActivityResult(
+    ActivityResultContracts.RequestMultiplePermissions()
+  ) { grants ->
+    if (grants.values.all { it }) startBleScan()
+    else bleMessage = "Brak wymaganych uprawnień Bluetooth/lokalizacji. Włącz je w ustawieniach KRIS CAM."
+  }
+
+  DisposableEffect(Unit) {
+    onDispose { BluetoothCameraScanner.stop(context, bleCallback) }
+  }
 
   LazyColumn(
     modifier = modifier.fillMaxSize(),
@@ -540,9 +593,44 @@ fun DeviceDiscoveryScreen(
     item {
       SectionHeaderBanner(
         title = "Wyszukiwanie urządzeń",
-        subtitle = "Skaner LAN (RTSP/HTTP), ONVIF WS-Discovery oraz kamery USB OTG",
+        subtitle = "Bluetooth LE w pobliżu telefonu, LAN (RTSP/HTTP), ONVIF oraz USB OTG",
         icon = Icons.Rounded.Radar
       )
+    }
+
+    item {
+      MetatronLuxuryCard {
+        Text("Wykrywanie w pobliżu telefonu — Bluetooth LE", style = MaterialTheme.typography.titleMedium, color = MetatronGoldBright)
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+          "Ten skan działa bezpośrednio z Nothing Phone. Pokazuje urządzenia nadające sygnał BLE; sama obecność na liście nie potwierdza jeszcze modelu ani protokołu parowania.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MetatronSilverBright
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Button(
+          onClick = { startBleScan() },
+          colors = ButtonDefaults.buttonColors(containerColor = EmeraldLuxury, contentColor = ObsidianVoid),
+          modifier = Modifier.fillMaxWidth().testTag("start_ble_discovery_btn")
+        ) {
+          Text("Szukaj urządzeń w pobliżu telefonu")
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(bleMessage, style = MaterialTheme.typography.labelSmall, color = EmeraldGlow)
+        if (nearbyBleDevices.isNotEmpty()) {
+          Spacer(modifier = Modifier.height(8.dp))
+          nearbyBleDevices.sortedByDescending { it.rssi }.forEach { device ->
+            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+              Text(device.name, style = MaterialTheme.typography.bodyMedium, color = MetatronSilverBright)
+              Text("Sygnał: ${device.rssi} dBm • BLE • ${device.address}", style = MaterialTheme.typography.labelSmall, color = MetatronSilver)
+              if (device.advertisedServiceUuids.isNotEmpty()) {
+                Text("Usługi: ${device.advertisedServiceUuids.joinToString()}", style = MaterialTheme.typography.labelSmall, color = MetatronSilver)
+              }
+            }
+            GoldSilverDivider()
+          }
+        }
+      }
     }
 
     item {
