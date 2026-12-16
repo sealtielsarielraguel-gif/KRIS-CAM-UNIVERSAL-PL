@@ -70,6 +70,11 @@ class KrisCamSecurityAndProtocolTest {
     assertEquals("rtsp://***:***@[2001:db8::1]:554/live", SecurityValidator.redactUriCredentials(fullUri))
     assertTrue(SecurityValidator.isPrivateOrLoopbackHost("192.168.10.22"))
     assertFalse(SecurityValidator.isPrivateOrLoopbackHost("8.8.8.8"))
+    assertNull(SecurityValidator.validateCleartextEndpoint("http://192.168.1.50:8080/live"))
+    assertNull(SecurityValidator.validateCleartextEndpoint("https://8.8.8.8/live"))
+    assertNotNull(SecurityValidator.validateCleartextEndpoint("http://8.8.8.8/live"))
+    assertNotNull(SecurityValidator.validateCameraInput("Zdalna HTTP", "8.8.8.8", 80, CameraProtocol.HTTP_MJPEG, ""))
+    assertNull(SecurityValidator.validateCameraInput("Lokalna HTTP", "192.168.1.50", 8080, CameraProtocol.HTTP_MJPEG, ""))
   }
 
   @Test
