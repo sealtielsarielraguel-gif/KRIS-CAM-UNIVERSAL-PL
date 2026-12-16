@@ -23,8 +23,9 @@ object BluetoothCameraScanner {
   )
 
   fun isAvailable(context: Context): Boolean {
-    val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-    return manager?.adapter?.isEnabled == true && manager.adapter.bluetoothLeScanner != null
+    val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+      ?: return false
+    return adapter.isEnabled && adapter.bluetoothLeScanner != null
   }
 
   fun start(
