@@ -37,11 +37,15 @@ object SecurityValidator {
       if (parsed.host.isNullOrBlank()) {
         return "Adres URI nie zawiera poprawnego hosta lub adresu IP."
       }
+      validateCleartextEndpoint(customUri.trim())?.let { return it }
       return null
     }
     val cleanHost = host.trim().removePrefix("[").removeSuffix("]")
     if (cleanHost.isBlank()) return "Podaj adres IP lub nazwę domeny DDNS kamery."
     if (!isValidHost(cleanHost)) return "Nieprawidłowy adres IPv4, IPv6 lub nazwa hosta."
+    if (protocol in setOf(CameraProtocol.ONVIF, CameraProtocol.HTTP_MJPEG) && !isPrivateOrLoopbackHost(cleanHost)) {
+      return "Niezabezpieczony HTTP jest dozwolony wyłącznie dla kamer w sieci lokalnej. Dla połączeń zdalnych użyj HTTPS."
+    }
     if (port !in 1..65535) return "Port musi mieścić się w zakresie od 1 do 65535."
     return null
   }
@@ -110,6 +114,20 @@ object SecurityValidator {
   fun redactUriCredentials(uri: String): String {
     if (uri.isBlank()) return ""
     return uri.replace(Regex("(://)([^/@]+@)"), "$1***:***@")
+  }
+
+  /**
+   * App-level cleartext gate. Android Network Security Config remains permissive so that
+   * cameras with dynamic private LAN IPs keep working; every app HTTP client must call this.
+   */
+  fun validateCleartextEndpoint(uri: String): String? {
+    val parsed = runCatching { URI(uri.trim()) }.getOrNull()
+      ?: return "Nieprawidłowy adres połączenia."
+    if (!parsed.scheme.equals("http", ignoreCase = true)) return null
+    val host = parsed.host?.takeIf { it.isNotBlank() }
+      ?: return "Adres HTTP nie zawiera prawidłowego hosta."
+    return if (isPrivateOrLoopbackHost(host)) null
+    else "Zablokowano niezabezpieczony HTTP poza siecią lokalną. Użyj HTTPS."
   }
 
   fun isRemoteCleartextWarning(camera: CameraDevice, strictTls: Boolean): Boolean {
