@@ -27,7 +27,6 @@ jobs:
     env:
       ANDROID_HOME: /opt/android-sdk-linux
       ANDROID_SDK_ROOT: /opt/android-sdk-linux
-      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - name: Pobranie dokładnego commita bez actions/checkout
         run: |
@@ -317,6 +316,8 @@ jobs:
 
       - name: Publikacja APK jako wydanie GitHub bez upload-artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           TAG="ci-apk-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
