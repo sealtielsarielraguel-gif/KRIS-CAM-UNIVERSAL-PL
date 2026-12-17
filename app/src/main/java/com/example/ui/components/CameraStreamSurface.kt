@@ -222,6 +222,13 @@ private fun Media3StreamSurface(
       )
     )
 
+    SecurityValidator.validateCleartextEndpoint(streamUri)?.let { message ->
+      errorText = message
+      isBuffering = false
+      onTelemetryChanged(StreamTelemetry(statusLabel = "Połączenie zablokowane", errorDetail = message))
+      onStatusEvent(ConnectionStatus.ERROR, null, message)
+      return@LaunchedEffect
+    }
     val mediaItem = MediaItem.fromUri(streamUri)
     if (streamUri.startsWith("rtsp://", ignoreCase = true) || streamUri.startsWith("rtsps://", ignoreCase = true)) {
       val factory = RtspMediaSource.Factory()

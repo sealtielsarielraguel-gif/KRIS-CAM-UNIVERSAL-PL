@@ -19,3 +19,11 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Zachowaj nazwy enumów używane jako trwałe wartości w bazie Room.
+-keepclassmembers enum com.example.data.model.** {
+    *;
+}
+
+# Zachowaj metadane wymagane przez Kotlin/Room podczas optymalizacji.
+-keepattributes Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,AnnotationDefault
