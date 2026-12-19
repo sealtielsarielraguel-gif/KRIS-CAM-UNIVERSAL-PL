@@ -21,11 +21,14 @@ import java.net.Socket
 
 object LanNetworkScanner {
 
-  private val CAMERA_PORTS = listOf(554, 8554, 80, 443, 8080, 8443, 8000, 8899)
+  // Porty są wyłącznie wskazówką diagnostyczną. Sam otwarty port nie potwierdza protokołu kamery.
+  private val PROBE_PORTS = listOf(554, 8554, 80, 443, 8080, 8443, 8000, 8899)
+  private const val MAX_HOSTS_PER_SCAN = 1024
 
   data class LocalNetworkInfo(
     val localIp: String?,
-    val subnetPrefix: String?,
+    val subnetHosts: List<String>,
+    val gatewayIps: Set<String>,
     val transportLabel: String,
     val isVpnActive: Boolean
   )
@@ -47,20 +50,44 @@ object LanNetworkScanner {
       else -> "Aktywna sieć systemowa"
     }
 
-    val ipv4FromLink = linkProps?.linkAddresses
-      ?.map { it.address }
-      ?.filterIsInstance<Inet4Address>()
-      ?.firstOrNull { !it.isLoopbackAddress && it.isSiteLocalAddress }
-      ?.hostAddress
+    val localLink = linkProps?.linkAddresses
+      ?.firstOrNull { it.address is Inet4Address && !it.address.isLoopbackAddress && it.address.isSiteLocalAddress }
+    val localIp = (localLink?.address as? Inet4Address)?.hostAddress
+    val hosts = localLink?.let { ipv4HostsForSubnet(it.address as Inet4Address, it.prefixLength) }.orEmpty()
+    val gateways = linkProps?.routes
+      ?.mapNotNull { route -> (route.gateway as? Inet4Address)?.hostAddress }
+      ?.toSet()
+      .orEmpty()
 
-    val localIp = ipv4FromLink ?: findSiteLocalIpv4Fallback()
-    val prefix = localIp?.substringBeforeLast('.')?.takeIf { it.count { c -> c == '.' } == 2 }
     return LocalNetworkInfo(
       localIp = localIp,
-      subnetPrefix = prefix,
+      subnetHosts = hosts,
+      gatewayIps = gateways,
       transportLabel = transportLabel,
       isVpnActive = isVpn
     )
+  }
+
+  internal fun ipv4HostsForSubnet(address: Inet4Address, prefixLength: Int): List<String> {
+    if (prefixLength !in 1..30) return emptyList()
+    val bytes = address.address
+    val ip = ((bytes[0].toLong() and 0xff) shl 24) or
+      ((bytes[1].toLong() and 0xff) shl 16) or
+      ((bytes[2].toLong() and 0xff) shl 8) or
+      (bytes[3].toLong() and 0xff)
+    val mask = (0xffffffffL shl (32 - prefixLength)) and 0xffffffffL
+    val network = ip and mask
+    val broadcast = network or (mask xor 0xffffffffL)
+    val hostCount = broadcast - network - 1L
+    if (hostCount <= 0L || hostCount > MAX_HOSTS_PER_SCAN) return emptyList()
+    return (network + 1 until broadcast).map { value ->
+      listOf(
+        ((value shr 24) and 0xff),
+        ((value shr 16) and 0xff),
+        ((value shr 8) and 0xff),
+        (value and 0xff)
+      ).joinToString(".")
+    }
   }
 
   suspend fun scanLocalSubnet(
@@ -68,11 +95,14 @@ object LanNetworkScanner {
     onProgress: (Float) -> Unit = {}
   ): List<DiscoveredDevice> = withContext(Dispatchers.IO) {
     val info = inspectLocalNetwork(context)
-    val prefix = info.subnetPrefix ?: return@withContext emptyList()
-    val selfIp = info.localIp
+    val selfIp = info.localIp ?: return@withContext emptyList()
+    if (info.subnetHosts.isEmpty()) return@withContext emptyList()
+
+    val excluded = info.gatewayIps + selfIp
+    val hosts = info.subnetHosts.filterNot { it in excluded }
+    if (hosts.isEmpty()) return@withContext emptyList()
 
     val semaphore = Semaphore(28)
-    val hosts = (1..254).map { "$prefix.$it" }.filter { it != selfIp }
     var completed = 0
     val total = hosts.size.toFloat()
 
@@ -82,9 +112,7 @@ object LanNetworkScanner {
           semaphore.withPermit {
             val openPorts = mutableListOf<Int>()
             var bestLatency = Long.MAX_VALUE
-
-            // Szybkie sprawdzenie kluczowych portów kamerowych (RTSP 554, 8554, HTTP 80, 8080, HTTPS 443)
-            for (port in CAMERA_PORTS) {
+            for (port in PROBE_PORTS) {
               val latency = probeTcpPort(ip, port, timeoutMs = 210)
               if (latency != null) {
                 openPorts.add(port)
@@ -98,56 +126,26 @@ object LanNetworkScanner {
             }
 
             if (openPorts.isEmpty()) return@withPermit null
-            val primaryPort = when {
-              554 in openPorts -> 554
-              8554 in openPorts -> 8554
-              8899 in openPorts -> 8899
-              443 in openPorts -> 443
-              8443 in openPorts -> 8443
-              8080 in openPorts -> 8080
-              else -> openPorts.first()
-            }
-            val protocol = when (primaryPort) {
-              554, 8554 -> CameraProtocol.RTSP
-              8899 -> CameraProtocol.ONVIF
-              443, 8443 -> CameraProtocol.HTTPS_STREAM
-              else -> CameraProtocol.HTTP_MJPEG
-            }
             val category = if (info.transportLabel.contains("Ethernet")) {
               CameraCategory.WIRED_ETHERNET
             } else {
               CameraCategory.IP_LOCAL
             }
-            // Oficjalny profil lokalny z projektu społecznościowego dla produktu 3222494:
-            // RTSP :8554/main_ch i ONVIF :8899. Używamy go tylko po wykryciu obu portów.
-            // Dla pozostałych urządzeń nie zgadujemy ścieżki RTSP.
-            val isLsc3222494Profile = 8554 in openPorts && 8899 in openPorts
-            val rtspHint = if (isLsc3222494Profile) {
-              "rtsp://$ip:8554/main_ch"
-            } else ""
 
+            // Nie przypisujemy RTSP/HTTP/HTTPS na podstawie samego numeru portu.
+            // ONVIF jest identyfikowany oddzielnym mechanizmem WS-Discovery.
             DiscoveredDevice(
-              id = "lan_${ip}_$primaryPort",
-              name = if (8554 in openPorts && 8899 in openPorts) {
-                "Możliwa LSC SI M25601 ($ip)"
-              } else "Urządzenie sieciowe $ip",
+              id = "lan_$ip",
+              name = "Niezweryfikowane urządzenie sieciowe",
               host = ip,
-              port = primaryPort,
+              port = 0,
               category = category,
-              protocol = protocol,
-              manufacturer = if (8554 in openPorts && 8899 in openPorts) {
-                "LSC Smart Connect — identyfikacja niepotwierdzona"
-              } else if (8000 in openPorts) "Prawdopodobnie Hikvision / NVR" else "Host lokalny LAN",
-              model = if (isLsc3222494Profile) {
-                "LSC SI M25601 / 3222494 (profil portów zgodny; potwierdź urządzenie)"
-              } else "Wykryte porty: ${openPorts.joinToString(", ")}",
-              xAddrs = if (isLsc3222494Profile) {
-                "http://$ip:8899/onvif/device_service"
-              } else "",
-              streamUri = rtspHint,
+              protocol = CameraProtocol.UNKNOWN,
+              manufacturer = "Nieustalony",
+              model = "Usługa sieciowa — typ urządzenia niepotwierdzony",
               openPorts = openPorts,
               latencyMs = if (bestLatency == Long.MAX_VALUE) 0L else bestLatency,
-              capabilitySummary = "Porty: ${openPorts.joinToString("/")} • ${bestLatency} ms"
+              capabilitySummary = "Otwarte porty TCP (bez identyfikacji protokołu): ${openPorts.joinToString(", ")}"
             )
           }
         }
@@ -166,20 +164,5 @@ object LanNetworkScanner {
     } catch (_: Exception) {
       null
     }
-  }
-
-  private fun findSiteLocalIpv4Fallback(): String? {
-    return runCatching {
-      val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null
-      for (ni in interfaces) {
-        if (!ni.isUp || ni.isLoopback) continue
-        for (addr in ni.inetAddresses) {
-          if (addr is Inet4Address && !addr.isLoopbackAddress && addr.isSiteLocalAddress) {
-            return addr.hostAddress
-          }
-        }
-      }
-      null
-    }.getOrNull()
   }
 }

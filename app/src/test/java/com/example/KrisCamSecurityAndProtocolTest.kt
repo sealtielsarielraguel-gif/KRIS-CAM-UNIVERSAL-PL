@@ -5,6 +5,7 @@ import com.example.data.model.CameraDevice
 import com.example.data.model.CameraProtocol
 import com.example.data.model.MonitoringSchedule
 import com.example.data.repository.ConfigTransferRepository
+import com.example.domain.discovery.LanNetworkScanner
 import com.example.domain.discovery.OnvifProtocolClient
 import com.example.domain.streaming.ScheduleEvaluator
 import com.example.security.AesGcmInMemoryCipher
@@ -20,10 +21,23 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.net.InetAddress
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class KrisCamSecurityAndProtocolTest {
+
+  @Test
+  fun `lan subnet calculation respects prefix and excludes network and broadcast addresses`() {
+    val address = InetAddress.getByName("192.168.10.42") as java.net.Inet4Address
+    val hosts = LanNetworkScanner.ipv4HostsForSubnet(address, 24)
+    assertEquals(254, hosts.size)
+    assertTrue(hosts.contains("192.168.10.1"))
+    assertTrue(hosts.contains("192.168.10.254"))
+    assertFalse(hosts.contains("192.168.10.0"))
+    assertFalse(hosts.contains("192.168.10.255"))
+    assertTrue(LanNetworkScanner.ipv4HostsForSubnet(address, 16).isEmpty())
+  }
 
   @Test
   fun `pin hasher verifies matching pin and rejects invalid pin`() {
@@ -75,6 +89,8 @@ class KrisCamSecurityAndProtocolTest {
     assertNotNull(SecurityValidator.validateCleartextEndpoint("http://8.8.8.8/live"))
     assertNotNull(SecurityValidator.validateCameraInput("Zdalna HTTP", "8.8.8.8", 80, CameraProtocol.HTTP_MJPEG, ""))
     assertNull(SecurityValidator.validateCameraInput("Lokalna HTTP", "192.168.1.50", 8080, CameraProtocol.HTTP_MJPEG, ""))
+    assertNotNull(SecurityValidator.validateCameraInput("Nieznany host", "192.168.1.50", 0, CameraProtocol.UNKNOWN, ""))
+    assertEquals("", SecurityValidator.buildConnectionUri(cam.copy(protocol = CameraProtocol.UNKNOWN, port = 0), includeCredentials = false))
   }
 
   @Test

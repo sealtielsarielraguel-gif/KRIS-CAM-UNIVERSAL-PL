@@ -225,7 +225,8 @@ class KrisCamViewModel(application: Application) : AndroidViewModel(application)
       onvif.forEach { merged["${it.host}:${it.port}"] = it }
       lan.forEach { dev ->
         val key = "${dev.host}:${dev.port}"
-        if (!merged.containsKey(key)) merged[key] = dev
+        val alreadyIdentifiedByOnvif = onvif.any { it.host == dev.host }
+        if (!alreadyIdentifiedByOnvif && !merged.containsKey(key)) merged[key] = dev
       }
 
       val finalDevices = merged.values.toList()

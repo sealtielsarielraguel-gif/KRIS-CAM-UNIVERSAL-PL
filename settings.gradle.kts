@@ -12,7 +12,9 @@ pluginManagement {
   }
 }
 
-plugins { id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0" }
+// Foojay toolchain auto-resolution is not needed: CI pins JDK 21 explicitly,
+// and this project does not declare Java/Kotlin toolchains. Avoid resolving
+// an unnecessary settings plugin before the Android build can start.
 
 dependencyResolutionManagement {
   repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
