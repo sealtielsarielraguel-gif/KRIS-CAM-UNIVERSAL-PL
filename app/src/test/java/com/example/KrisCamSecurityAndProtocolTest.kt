@@ -5,6 +5,7 @@ import com.example.data.model.CameraDevice
 import com.example.data.model.CameraProtocol
 import com.example.data.model.MonitoringSchedule
 import com.example.data.repository.ConfigTransferRepository
+import com.example.domain.discovery.LanNetworkScanner
 import com.example.domain.discovery.OnvifProtocolClient
 import com.example.domain.streaming.ScheduleEvaluator
 import com.example.security.AesGcmInMemoryCipher
@@ -20,10 +21,23 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.net.InetAddress
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class KrisCamSecurityAndProtocolTest {
+
+  @Test
+  fun `lan subnet calculation respects prefix and excludes network and broadcast addresses`() {
+    val address = InetAddress.getByName("192.168.10.42") as java.net.Inet4Address
+    val hosts = LanNetworkScanner.ipv4HostsForSubnet(address, 24)
+    assertEquals(254, hosts.size)
+    assertTrue(hosts.contains("192.168.10.1"))
+    assertTrue(hosts.contains("192.168.10.254"))
+    assertFalse(hosts.contains("192.168.10.0"))
+    assertFalse(hosts.contains("192.168.10.255"))
+    assertTrue(LanNetworkScanner.ipv4HostsForSubnet(address, 16).isEmpty())
+  }
 
   @Test
   fun `pin hasher verifies matching pin and rejects invalid pin`() {
