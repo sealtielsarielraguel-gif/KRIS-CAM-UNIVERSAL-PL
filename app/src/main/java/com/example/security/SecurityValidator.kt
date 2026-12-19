@@ -85,6 +85,7 @@ object SecurityValidator {
     if (camera.protocol == CameraProtocol.CAMERA2_USB) {
       return "usb-camera://${camera.camera2Id.ifBlank { "uvc" }}"
     }
+    if (camera.protocol == CameraProtocol.UNKNOWN) return ""
     val rawCustom = camera.customUri.trim()
     if (rawCustom.isNotBlank()) {
       return if (includeCredentials) {
@@ -94,6 +95,7 @@ object SecurityValidator {
       }
     }
     val scheme = when (camera.protocol) {
+      CameraProtocol.UNKNOWN -> ""
       CameraProtocol.RTSP -> "rtsp"
       CameraProtocol.HTTPS_STREAM, CameraProtocol.WEBRTC -> "https"
       CameraProtocol.ONVIF, CameraProtocol.HTTP_MJPEG -> "http"
