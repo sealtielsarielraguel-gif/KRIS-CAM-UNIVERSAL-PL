@@ -9,6 +9,7 @@ enum class CameraCategory(val labelPl: String, val shortLabelPl: String) {
 }
 
 enum class CameraProtocol(val labelPl: String, val defaultPort: Int, val requiresTlsCheck: Boolean = false) {
+  UNKNOWN("Niepotwierdzony — wymaga identyfikacji", 0),
   RTSP("RTSP (H.264 / H.265)", 554),
   ONVIF("ONVIF (Profil S / T)", 80),
   HTTP_MJPEG("HTTP MJPEG / Migawki", 80),
@@ -138,7 +139,7 @@ data class MonitoringSchedule(
   val startMinute: Int = 0,
   val endHour: Int = 6,
   val endMinute: Int = 0,
-  val activeDays: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7) // 1 = Pn .. 7 = Nd
+  val activeDays: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7)
 )
 
 data class AppSettings(
