@@ -27,6 +27,7 @@ object SecurityValidator {
   ): String? {
     if (name.isBlank()) return "Podaj nazwę kamery."
     if (protocol == CameraProtocol.CAMERA2_USB) return null
+    if (protocol == CameraProtocol.UNKNOWN) return "Najpierw potwierdź protokół kamery i wybierz właściwy typ połączenia."
     if (customUri.isNotBlank()) {
       val parsed = runCatching { URI(customUri.trim()) }.getOrNull()
         ?: return "Nieprawidłowy format adresu URI."
