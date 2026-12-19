@@ -89,6 +89,8 @@ class KrisCamSecurityAndProtocolTest {
     assertNotNull(SecurityValidator.validateCleartextEndpoint("http://8.8.8.8/live"))
     assertNotNull(SecurityValidator.validateCameraInput("Zdalna HTTP", "8.8.8.8", 80, CameraProtocol.HTTP_MJPEG, ""))
     assertNull(SecurityValidator.validateCameraInput("Lokalna HTTP", "192.168.1.50", 8080, CameraProtocol.HTTP_MJPEG, ""))
+    assertNotNull(SecurityValidator.validateCameraInput("Nieznany host", "192.168.1.50", 0, CameraProtocol.UNKNOWN, ""))
+    assertEquals("", SecurityValidator.buildConnectionUri(cam.copy(protocol = CameraProtocol.UNKNOWN, port = 0), includeCredentials = false))
   }
 
   @Test
