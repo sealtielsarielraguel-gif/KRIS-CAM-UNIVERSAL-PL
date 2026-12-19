@@ -166,6 +166,21 @@ fun CameraStreamSurface(
         modifier = modifier
       )
     }
+    CameraProtocol.UNKNOWN -> {
+      UnsupportedProtocolOverlay(
+        title = "Niepotwierdzony protokół kamery",
+        detail = "Aplikacja nie uruchomi strumienia, dopóki rzeczywisty protokół i adres transmisji nie zostaną potwierdzone.",
+        modifier = modifier
+      )
+      onTelemetryChanged(
+        StreamTelemetry(
+          statusLabel = "Protokół niepotwierdzony",
+          isPlaying = false,
+          isRecordingSupported = false
+        )
+      )
+      onStatusEvent(ConnectionStatus.ERROR, null, "Niepotwierdzony protokół kamery")
+    }
   }
 }
 
